@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MindTrail — Chapter One: The Journey Method</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  html, body { margin: 0; padding: 0; background: #F4F6EF; }
+  button { cursor: pointer; border: none; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+/* Persistent storage for the deployed version: saves results in this browser
+   so the day-two re-test works between visits. */
+window.storage = {
+  get: async (k) => {
+    const v = localStorage.getItem(k);
+    if (v === null) throw new Error('not found');
+    return { key: k, value: v };
+  },
+  set: async (k, v) => { localStorage.setItem(k, v); return { key: k, value: v }; },
+  delete: async (k) => { localStorage.removeItem(k); return { key: k, deleted: true }; },
+};
+</script>
+<script type="text/babel">
+const { useState, useEffect, useCallback } = React;
+
+/* ── MindTrail · Chapter One: The Journey Method ──
+   Design: "field guide" palette — pine, paper, trail gold.
+   Signature element: the SVG trail map that fills in as you walk. */
+
+const C = {
+  pine: "#1F3A33",
+  pineDeep: "#14281F",
+  paper: "#F4F6EF",
+  card: "#FFFFFF",
+  gold: "#DFA32B",
+  goldSoft: "#F3E3BC",
+  ink: "#243038",
+  inkSoft: "#5C6B66",
+  berry: "#A94A4F",
+  berrySoft: "#F2DCDC",
+  sage: "#C9D6C5",
+  green: "#3E7A5E",
+  greenSoft: "#DCEAE0",
+};
+
+const serif = "Georgia, 'Iowan Old Style', 'Times New Roman', serif";
+const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
+
+const GEO = [
+  { name: "Cambrian", stop: "The front gate", emoji: "🚐", scene: "A camper van is parked sideways, blocking the front gate. You squeeze past it.", hook: "CAMper → CAMbrian", fact: "The explosion of early sea life." },
+  { name: "Ordovician", stop: "The orchard", emoji: "🐳", scene: "An orca is wedged in the apple tree, dripping seawater on the grass.", hook: "ORca → ORdovician", fact: "Seas swarming with trilobites." },
+  { name: "Silurian", stop: "The toolshed", emoji: "🍴", scene: "Every tool inside is made of silverware — fork hinges, a spoon doorknob.", hook: "SILverware → SILurian", fact: "The first plants creep onto land." },
+  { name: "Devonian", stop: "The pond", emoji: "😈", scene: "A little red devil sits at the pond's edge, calmly fishing.", hook: "DEVil → DEVonian", fact: "\u201CThe Age of Fishes.\u201D" },
+  { name: "Carboniferous", stop: "The BBQ pit", emoji: "🔥", scene: "The pit is overflowing with charcoal briquettes — carbon everywhere.", hook: "CARBON → CARBONiferous", fact: "The coal-forming swamp forests." },
+  { name: "Permian", stop: "The salon trailer", emoji: "💇", scene: "Grandma is in the trailer getting a perm.", hook: "PERM → PERMian", fact: "Ends in Earth's biggest extinction." },
+  { name: "Triassic", stop: "The driveway", emoji: "🚲", scene: "A tricycle covered in dinosaur stickers sits in the driveway.", hook: "TRIcycle → TRIassic", fact: "The first dinosaurs appear." },
+  { name: "Jurassic", stop: "The garden", emoji: "🦖", scene: "A T. rex is standing in the garden, eating the tomatoes.", hook: "You already know this one.", fact: "Giant dinosaurs rule the land." },
+  { name: "Cretaceous", stop: "The porch", emoji: "📦", scene: "A wooden crate on the porch, packed full of white chalk.", hook: "CRATE → CRETaceous", fact: "\u201CCreta\u201D is Latin for chalk." },
+  { name: "Paleogene", stop: "The living room", emoji: "🧞", scene: "A pale genie drifts up out of the lamp by the couch.", hook: "PALE Genie → PALEogene", fact: "Mammals take over after the dinosaurs." },
+  { name: "Neogene", stop: "The closet", emoji: "👖", scene: "A pair of neon jeans glows in the dark closet.", hook: "NEOn jeans → NEOgene", fact: "Grasslands spread; early human ancestors." },
+  { name: "Quaternary", stop: "The laundry room", emoji: "🪙", scene: "The washer only takes quarters — and you're out. End of the walk.", hook: "QUARTers → QUATernary", fact: "Ice ages and humans. You are here." },
+];
+
+const DYN = [
+  { name: "Xia", fact: "The semi-legendary first dynasty." },
+  { name: "Shang", fact: "Oracle bones — the earliest Chinese writing." },
+  { name: "Zhou", fact: "The longest dynasty; Confucius lived here." },
+  { name: "Qin", fact: "The first emperor and his terracotta army." },
+  { name: "Han", fact: "The Silk Road opens." },
+  { name: "Jin", fact: "Reunification after the Three Kingdoms." },
+  { name: "Sui", fact: "The Grand Canal is built." },
+  { name: "Tang", fact: "A golden age of poetry." },
+  { name: "Song", fact: "Gunpowder, printing, and the compass." },
+  { name: "Yuan", fact: "Kublai Khan; Marco Polo visits." },
+  { name: "Ming", fact: "The blue-and-white vases; the Great Wall rebuilt." },
+  { name: "Qing", fact: "The last dynasty — it ends in 1912." },
+];
+
+/* Trail map node positions (viewBox 320 x 230) */
+const NODES = [
+  [26, 202], [72, 178], [50, 140], [96, 122], [76, 84], [122, 66],
+  [168, 88], [214, 68], [196, 110], [242, 132], [222, 172], [268, 196],
+];
+
+const shuffle = (arr) => {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+const sampleOthers = (arr, excludeNames, n) =>
+  shuffle(arr.filter((x) => !excludeNames.includes(x.name))).slice(0, n).map((x) => x.name);
+
+function buildQuiz() {
+  const qs = [];
+  let id = 0;
+  const sets = [
+    { key: "A", data: GEO, label: "Geologic periods", noun: "period" },
+    { key: "B", data: DYN, label: "Chinese dynasties", noun: "dynasty" },
+  ];
+  sets.forEach(({ key, data, label, noun }) => {
+    const used = new Set();
+    const pickIdx = (lo, hi) => {
+      let i, tries = 0;
+      do { i = lo + Math.floor(Math.random() * (hi - lo + 1)); tries++; } while (used.has(i) && tries < 30);
+      used.add(i);
+      return i;
+    };
+    // after
+    let i = pickIdx(0, 10);
+    qs.push({ id: id++, set: key, type: "mc", prompt: `${label}: what comes immediately after ${data[i].name}?`, answer: data[i + 1].name, options: shuffle([data[i + 1].name, ...sampleOthers(data, [data[i].name, data[i + 1].name], 3)]) });
+    // before
+    i = pickIdx(1, 11);
+    qs.push({ id: id++, set: key, type: "mc", prompt: `${label}: what comes immediately before ${data[i].name}?`, answer: data[i - 1].name, options: shuffle([data[i - 1].name, ...sampleOthers(data, [data[i].name, data[i - 1].name], 3)]) });
+    // between
+    i = pickIdx(1, 10);
+    qs.push({ id: id++, set: key, type: "mc", prompt: `Which ${noun} sits between ${data[i - 1].name} and ${data[i + 1].name}?`, answer: data[i].name, options: shuffle([data[i].name, ...sampleOthers(data, [data[i - 1].name, data[i].name, data[i + 1].name], 3)]) });
+    // position from start
+    i = pickIdx(2, 6);
+    qs.push({ id: id++, set: key, type: "mc", prompt: `Which is the ${["1st","2nd","3rd","4th","5th","6th","7th"][i]} of the 12 ${label.toLowerCase()}?`, answer: data[i].name, options: shuffle([data[i].name, ...sampleOthers(data, [data[i].name], 3)]) });
+    // position from end
+    i = pickIdx(9, 11);
+    const fromEnd = 12 - i;
+    qs.push({ id: id++, set: key, type: "mc", prompt: fromEnd === 1 ? `Which ${noun} comes last?` : `Which ${noun} is ${fromEnd === 2 ? "2nd" : "3rd"} from the end?`, answer: data[i].name, options: shuffle([data[i].name, ...sampleOthers(data, [data[i].name], 3)]) });
+    // order-tap
+    const pickFour = shuffle(data.map((x, idx) => ({ ...x, idx }))).slice(0, 4).sort((a, b) => a.idx - b.idx);
+    qs.push({ id: id++, set: key, type: "order", prompt: `Tap these ${label.toLowerCase()} in order — earliest first.`, answerOrder: pickFour.map((x) => x.name), items: shuffle(pickFour.map((x) => x.name)) });
+  });
+  return shuffle(qs);
+}
+
+/* ── shared bits ── */
+const Btn = ({ children, onClick, kind = "primary", disabled, small }) => {
+  const styles = {
+    primary: { background: C.pine, color: C.paper },
+    gold: { background: C.gold, color: C.pineDeep },
+    ghost: { background: "transparent", color: C.pine, border: `1.5px solid ${C.pine}` },
+  }[kind];
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={`rounded-full font-semibold tracking-wide ${small ? "px-4 py-2 text-sm" : "px-6 py-3"} w-full`}
+      style={{ ...styles, opacity: disabled ? 0.4 : 1, fontFamily: "inherit" }}
+    >
+      {children}
+    </button>
+  );
+};
+
+const Eyebrow = ({ children }) => (
+  <div className="text-xs uppercase" style={{ letterSpacing: "0.18em", color: C.inkSoft, fontFamily: mono }}>{children}</div>
+);
+
+const TrailMap = ({ progress, compact }) => (
+  <svg viewBox="0 0 320 230" className="w-full" style={{ maxHeight: compact ? 130 : 210 }} aria-label="Trail map of the journey">
+    <rect width="320" height="230" rx="14" fill={C.pineDeep} />
+    {[0, 1, 2].map((k) => (
+      <path key={k} d={`M ${-20 + k * 8} ${40 + k * 55} q 160 ${30 - k * 20} 360 0`} stroke="#2A4A3C" strokeWidth="1" fill="none" />
+    ))}
+    <path
+      d={NODES.map((p, i) => (i === 0 ? `M ${p[0]} ${p[1]}` : `L ${p[0]} ${p[1]}`)).join(" ")}
+      fill="none" stroke="#3B5B4C" strokeWidth="3" strokeDasharray="1 7" strokeLinecap="round"
+    />
+    {progress > 0 && (
+      <path
+        d={NODES.slice(0, progress + 1).map((p, i) => (i === 0 ? `M ${p[0]} ${p[1]}` : `L ${p[0]} ${p[1]}`)).join(" ")}
+        fill="none" stroke={C.gold} strokeWidth="3" strokeLinecap="round"
+      />
+    )}
+    {NODES.map((p, i) => (
+      <g key={i}>
+        <circle cx={p[0]} cy={p[1]} r={i <= progress ? 11 : 8} fill={i <= progress ? C.gold : "#2E4A3E"} stroke={i === progress ? C.paper : "none"} strokeWidth="2" />
+        {i <= progress ? (
+          <text x={p[0]} y={p[1] + 4.5} textAnchor="middle" fontSize="12">{GEO[i].emoji}</text>
+        ) : (
+          <text x={p[0]} y={p[1] + 3.5} textAnchor="middle" fontSize="8" fill="#7A9A88" fontFamily={mono}>{i + 1}</text>
+        )}
+      </g>
+    ))}
+  </svg>
+);
+
+const Bar = ({ label, correct, total, color }) => {
+  const pct = total ? Math.round((correct / total) * 100) : 0;
+  return (
+    <div className="mb-4">
+      <div className="flex justify-between items-baseline mb-1">
+        <span className="text-sm font-semibold" style={{ color: C.ink }}>{label}</span>
+        <span className="text-sm" style={{ fontFamily: mono, color: C.inkSoft }}>{correct}/{total} · {pct}%</span>
+      </div>
+      <div className="w-full rounded-full h-4" style={{ background: "#E4E9E0" }}>
+        <div className="h-4 rounded-full" style={{ width: `${Math.max(pct, 4)}%`, background: color, transition: "width 700ms ease" }} />
+      </div>
+    </div>
+  );
+};
+
+/* ── main app ── */
+function MindTrail() {
+  const [phase, setPhase] = useState("home");
+  const [stop, setStop] = useState(0);
+  const [saved, setSaved] = useState(null);
+  const [quizRound, setQuizRound] = useState("day1");
+
+  // quiz state
+  const [queue, setQueue] = useState([]);
+  const [qIdx, setQIdx] = useState(0);
+  const [attempted, setAttempted] = useState({});
+  const [firstTally, setFirstTally] = useState({ A: { c: 0, t: 0 }, B: { c: 0, t: 0 } });
+  const [misses, setMisses] = useState([]);
+  const [inReview, setInReview] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const [orderPicks, setOrderPicks] = useState([]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        if (typeof window !== "undefined" && window.storage) {
+          const r = await window.storage.get("mindtrail-ch1");
+          if (r && r.value) setSaved(JSON.parse(r.value));
+        }
+      } catch (e) { /* no save yet */ }
+    })();
+  }, []);
+
+  const persist = async (data) => {
+    setSaved(data);
+    try {
+      if (typeof window !== "undefined" && window.storage) {
+        await window.storage.set("mindtrail-ch1", JSON.stringify(data));
+      }
+    } catch (e) { /* storage unavailable; session-only */ }
+  };
+
+  const startQuiz = (round) => {
+    setQuizRound(round);
+    setQueue(buildQuiz());
+    setQIdx(0);
+    setAttempted({});
+    setFirstTally({ A: { c: 0, t: 0 }, B: { c: 0, t: 0 } });
+    setMisses([]);
+    setInReview(false);
+    setFeedback(null);
+    setOrderPicks([]);
+    setPhase("quiz");
+  };
+
+  const finishQuiz = useCallback(async (tally) => {
+    const entry = {
+      A: { correct: tally.A.c, total: tally.A.t },
+      B: { correct: tally.B.c, total: tally.B.t },
+      date: new Date().toLocaleDateString(),
+    };
+    const next = { ...(saved || {}), [quizRound]: entry };
+    await persist(next);
+    setPhase("results");
+  }, [saved, quizRound]);
+
+  const advance = (updatedTally, updatedMisses) => {
+    const isLast = qIdx + 1 >= queue.length;
+    if (!isLast) { setQIdx(qIdx + 1); return; }
+    if (updatedMisses.length > 0) {
+      setQueue(shuffle(updatedMisses));
+      setMisses([]);
+      setQIdx(0);
+      setInReview(true);
+    } else {
+      finishQuiz(updatedTally);
+    }
+  };
+
+  const answer = (q, isCorrect) => {
+    let tally = firstTally;
+    if (!attempted[q.id]) {
+      tally = { ...firstTally, [q.set]: { c: firstTally[q.set].c + (isCorrect ? 1 : 0), t: firstTally[q.set].t + 1 } };
+      setFirstTally(tally);
+      setAttempted({ ...attempted, [q.id]: true });
+    }
+    const updatedMisses = isCorrect ? misses : [...misses, q];
+    if (!isCorrect) setMisses(updatedMisses);
+    setFeedback({ correct: isCorrect, answer: q.type === "order" ? q.answerOrder.join(" → ") : q.answer });
+    setTimeout(() => {
+      setFeedback(null);
+      setOrderPicks([]);
+      advance(tally, updatedMisses);
+    }, isCorrect ? 800 : 1900);
+  };
+
+  const resetAll = async () => {
+    try { if (window.storage) await window.storage.delete("mindtrail-ch1"); } catch (e) {}
+    setSaved(null);
+    setStop(0);
+    setPhase("home");
+  };
+
+  const Shell = ({ children }) => (
+    <div className="min-h-screen w-full flex justify-center" style={{ background: C.paper, color: C.ink, fontFamily: "'Avenir Next', 'Segoe UI', system-ui, sans-serif" }}>
+      <div className="w-full max-w-md px-5 py-6">{children}</div>
+    </div>
+  );
+
+  /* ── HOME ── */
+  if (phase === "home") {
+    return (
+      <Shell>
+        <Eyebrow>MindTrail · Chapter One</Eyebrow>
+        <h1 className="mt-2 mb-1" style={{ fontFamily: serif, fontSize: 34, lineHeight: 1.1, color: C.pineDeep }}>The Journey Method</h1>
+        <p className="mb-4 text-sm" style={{ color: C.inkSoft }}>An experiment you run on your own memory.</p>
+        <TrailMap progress={-1} />
+        <div className="rounded-2xl p-4 mt-4 mb-4" style={{ background: C.card, border: `1px solid ${C.sage}` }}>
+          <p className="text-sm leading-relaxed mb-3">You'll learn two lists of twelve — <strong>the geologic periods</strong> and <strong>the Chinese dynasties</strong>. Same kind of material: a fixed order.</p>
+          <p className="text-sm leading-relaxed mb-3">One list you'll learn by <strong>walking a journey</strong> — a route through Grandpa's property where each stop holds one item. The other you'll study the ordinary way.</p>
+          <p className="text-sm leading-relaxed">Then one blended quiz, both lists shuffled together. The scoreboard tells the story: <em>which half of your brain did better — and why.</em></p>
+        </div>
+        {saved && (saved.day1 || saved.day2) ? (
+          <div className="space-y-3">
+            <Btn kind="gold" onClick={() => setPhase("results")}>See my results</Btn>
+            <Btn kind="ghost" onClick={() => { setStop(0); setPhase("journey"); }}>Walk the journey again</Btn>
+          </div>
+        ) : (
+          <Btn kind="gold" onClick={() => { setStop(0); setPhase("journey"); }}>Start the walk</Btn>
+        )}
+      </Shell>
+    );
+  }
+
+  /* ── JOURNEY ── */
+  if (phase === "journey") {
+    const s = GEO[stop];
+    return (
+      <Shell>
+        <Eyebrow>The journey · stop {stop + 1} of 12</Eyebrow>
+        <TrailMap progress={stop} compact />
+        <div className="rounded-2xl p-5 mt-3" style={{ background: C.card, border: `1px solid ${C.sage}` }}>
+          <div className="text-4xl mb-2">{s.emoji}</div>
+          <div className="text-xs uppercase mb-1" style={{ letterSpacing: "0.14em", color: C.inkSoft, fontFamily: mono }}>{s.stop}</div>
+          <h2 style={{ fontFamily: serif, fontSize: 28, color: C.pineDeep }}>{s.name}</h2>
+          <p className="mt-2 text-sm leading-relaxed">{s.scene}</p>
+          <div className="mt-3 rounded-xl px-3 py-2 text-sm font-semibold" style={{ background: C.goldSoft, color: C.pineDeep }}>{s.hook}</div>
+          <p className="mt-2 text-xs" style={{ color: C.inkSoft }}>Bonus: {s.fact}</p>
+        </div>
+        <p className="text-xs text-center mt-3 mb-3" style={{ color: C.inkSoft }}>Really picture it. The weirder it feels, the better it sticks.</p>
+        <div className="flex gap-2">
+          {stop > 0 && <Btn kind="ghost" small onClick={() => setStop(stop - 1)}>Back</Btn>}
+          {stop < 11 ? (
+            <Btn kind="primary" small onClick={() => setStop(stop + 1)}>Walk to the next stop →</Btn>
+          ) : (
+            <Btn kind="gold" small onClick={() => setPhase("recap")}>Finish the walk</Btn>
+          )}
+        </div>
+      </Shell>
+    );
+  }
+
+  /* ── RECAP ── */
+  if (phase === "recap") {
+    return (
+      <Shell>
+        <Eyebrow>The journey · one last look</Eyebrow>
+        <h2 className="mt-1 mb-3" style={{ fontFamily: serif, fontSize: 26, color: C.pineDeep }}>Walk it once in your head</h2>
+        <TrailMap progress={11} />
+        <div className="rounded-2xl p-4 mt-3 mb-4" style={{ background: C.card, border: `1px solid ${C.sage}` }}>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+            {GEO.map((g, i) => (
+              <div key={g.name} className="text-xs py-0.5" style={{ color: C.ink }}>
+                <span style={{ fontFamily: mono, color: C.inkSoft }}>{i + 1}.</span> {g.emoji} {g.name}
+              </div>
+            ))}
+          </div>
+        </div>
+        <Btn kind="primary" onClick={() => setPhase("study")}>Now for the second list →</Btn>
+      </Shell>
+    );
+  }
+
+  /* ── PLAIN STUDY ── */
+  if (phase === "study") {
+    return (
+      <Shell>
+        <Eyebrow>List two · plain study</Eyebrow>
+        <h2 className="mt-1 mb-1" style={{ fontFamily: serif, fontSize: 26, color: C.pineDeep }}>The 12 Chinese Dynasties</h2>
+        <p className="text-sm mb-3" style={{ color: C.inkSoft }}>No technique this time. Study it however you normally would — reread, repeat, whatever works. Give it the same effort you gave the walk.</p>
+        <div className="rounded-2xl p-4 mb-4" style={{ background: C.card, border: `1px solid ${C.sage}` }}>
+          {DYN.map((d, i) => (
+            <div key={d.name} className="flex gap-3 py-1.5" style={{ borderBottom: i < 11 ? `1px solid ${C.paper}` : "none" }}>
+              <span className="text-xs w-5 text-right" style={{ fontFamily: mono, color: C.inkSoft }}>{i + 1}</span>
+              <div>
+                <span className="text-sm font-semibold">{d.name}</span>
+                <span className="text-xs ml-2" style={{ color: C.inkSoft }}>{d.fact}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+        <Btn kind="gold" onClick={() => startQuiz(saved && saved.day1 ? "day2" : "day1")}>I've studied it — start the quiz</Btn>
+      </Shell>
+    );
+  }
+
+  /* ── QUIZ ── */
+  if (phase === "quiz") {
+    const q = queue[qIdx];
+    if (!q) return null;
+    const answeredCount = Object.keys(attempted).length;
+    return (
+      <Shell>
+        <div className="flex justify-between items-center mb-2">
+          <Eyebrow>{inReview ? "Review round — clear your misses" : `Blended quiz · ${qIdx + 1} of ${queue.length}`}</Eyebrow>
+          <span className="text-xs" style={{ fontFamily: mono, color: C.inkSoft }}>{answeredCount}/12 seen</span>
+        </div>
+        <div className="rounded-2xl p-5" style={{ background: C.card, border: `1px solid ${C.sage}` }}>
+          <div className="text-xs uppercase mb-2" style={{ letterSpacing: "0.14em", fontFamily: mono, color: q.set === "A" ? C.green : C.gold }}>
+            {q.set === "A" ? "● journey list" : "● plain-study list"}
+          </div>
+          <p className="text-base font-semibold leading-snug mb-4">{q.prompt}</p>
+
+          {q.type === "mc" && (
+            <div className="space-y-2">
+              {q.options.map((opt) => {
+                let bg = C.paper, border = C.sage, color = C.ink;
+                if (feedback) {
+                  if (opt === q.answer) { bg = C.greenSoft; border = C.green; }
+                  else if (!feedback.correct) { bg = "#FAFAF7"; color = C.inkSoft; }
+                }
+                return (
+                  <button key={opt} disabled={!!feedback} onClick={() => answer(q, opt === q.answer)}
+                    className="w-full text-left rounded-xl px-4 py-3 text-sm font-medium"
+                    style={{ background: bg, border: `1.5px solid ${border}`, color }}>
+                    {opt}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {q.type === "order" && (
+            <div>
+              <div className="flex gap-2 mb-3 flex-wrap min-h-10">
+                {orderPicks.map((p, i) => (
+                  <span key={i} className="rounded-full px-3 py-1.5 text-sm font-semibold" style={{ background: C.pine, color: C.paper }}>{i + 1}. {p}</span>
+                ))}
+              </div>
+              <div className="flex gap-2 flex-wrap mb-3">
+                {q.items.filter((it) => !orderPicks.includes(it)).map((it) => (
+                  <button key={it} disabled={!!feedback}
+                    onClick={() => {
+                      const next = [...orderPicks, it];
+                      setOrderPicks(next);
+                      if (next.length === 4) answer(q, next.every((n, i) => n === q.answerOrder[i]));
+                    }}
+                    className="rounded-full px-3 py-1.5 text-sm font-medium"
+                    style={{ background: C.paper, border: `1.5px solid ${C.sage}` }}>
+                    {it}
+                  </button>
+                ))}
+              </div>
+              {orderPicks.length > 0 && !feedback && (
+                <button onClick={() => setOrderPicks([])} className="text-xs underline" style={{ color: C.inkSoft }}>start over</button>
+              )}
+            </div>
+          )}
+
+          {feedback && (
+            <div className="mt-4 rounded-xl px-4 py-3 text-sm font-semibold"
+              style={{ background: feedback.correct ? C.greenSoft : C.berrySoft, color: feedback.correct ? C.green : C.berry }}>
+              {feedback.correct ? "Right — trail continues." : `Not quite. It's ${feedback.answer}. This one comes back around.`}
+            </div>
+          )}
+        </div>
+        {q.set === "A" && !feedback && (
+          <p className="text-xs text-center mt-3" style={{ color: C.inkSoft }}>Stuck? Walk the route in your head — gate, orchard, shed…</p>
+        )}
+      </Shell>
+    );
+  }
+
+  /* ── RESULTS ── */
+  if (phase === "results") {
+    const d1 = saved && saved.day1;
+    const d2 = saved && saved.day2;
+    const latest = d2 || d1;
+    const jPct = latest ? Math.round((latest.A.correct / Math.max(latest.A.total, 1)) * 100) : 0;
+    const pPct = latest ? Math.round((latest.B.correct / Math.max(latest.B.total, 1)) * 100) : 0;
+    const diff = jPct - pPct;
+    return (
+      <Shell>
+        <Eyebrow>Chapter one · the scoreboard</Eyebrow>
+        <h2 className="mt-1 mb-4" style={{ fontFamily: serif, fontSize: 28, color: C.pineDeep }}>Same brain. Two methods.</h2>
+
+        {d1 && (
+          <div className="rounded-2xl p-5 mb-3" style={{ background: C.card, border: `1px solid ${C.sage}` }}>
+            <div className="text-xs uppercase mb-3" style={{ letterSpacing: "0.14em", fontFamily: mono, color: C.inkSoft }}>Day one · first-try accuracy {d1.date && `· ${d1.date}`}</div>
+            <Bar label="🥾 Journey list (geologic periods)" correct={d1.A.correct} total={d1.A.total} color={C.green} />
+            <Bar label="📖 Plain-study list (dynasties)" correct={d1.B.correct} total={d1.B.total} color={C.gold} />
+          </div>
+        )}
+        {d2 && (
+          <div className="rounded-2xl p-5 mb-3" style={{ background: C.card, border: `2px solid ${C.gold}` }}>
+            <div className="text-xs uppercase mb-3" style={{ letterSpacing: "0.14em", fontFamily: mono, color: C.inkSoft }}>Day two re-test · where methods really show {d2.date && `· ${d2.date}`}</div>
+            <Bar label="🥾 Journey list" correct={d2.A.correct} total={d2.A.total} color={C.green} />
+            <Bar label="📖 Plain-study list" correct={d2.B.correct} total={d2.B.total} color={C.gold} />
+          </div>
+        )}
+
+        <div className="rounded-2xl p-4 mb-4" style={{ background: C.pineDeep, color: C.paper }}>
+          <p className="text-sm leading-relaxed">
+            {diff > 10 && "The journey won. That gap isn't talent — it's the method. "}
+            {diff >= -10 && diff <= 10 && "Close race this time — the real separation usually shows on the day-two re-test, after your brain has had a night to forget. "}
+            {diff < -10 && "Plain study edged it out this round — that happens, especially on day one when cramming still works. The re-test tomorrow is where journeys usually pull ahead. "}
+            <strong>The lesson to keep:</strong> when information comes in a fixed order — timelines, steps, processes, rankings — build it into a route you can walk.
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          {!d2 && d1 && <Btn kind="gold" onClick={() => setPhase("study")}>Take the day-two re-test</Btn>}
+          {!d2 && d1 && <p className="text-xs text-center -mt-1" style={{ color: C.inkSoft }}>Best after a night's sleep — that's when the methods truly separate.</p>}
+          <Btn kind="ghost" onClick={() => { setStop(0); setPhase("journey"); }}>Walk the journey again</Btn>
+          <Btn kind="ghost" onClick={resetAll}>Reset the experiment</Btn>
+        </div>
+      </Shell>
+    );
+  }
+
+  return null;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<MindTrail />);
+</script>
+</body>
+</html>
